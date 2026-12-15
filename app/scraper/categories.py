@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import re
 import zlib
 from datetime import UTC, datetime
@@ -22,6 +23,33 @@ CATEGORY_ROOTS = {"homens", "mulheres", "infantil", "esportes", "roupas", "tenis
 CATEGORY_PATH_RE = re.compile(r"^/((?:cat-[a-z0-9-]+)|(?:[a-z0-9-]+(?:/[a-z0-9-]+)*))/?$")
 
 
+# The store sometimes answers the sitemap URL with a short HTML page (maintenance or a
+# bot check) instead of the XML; retrying a little later has always worked.
+SITEMAP_ATTEMPTS = 3
+SITEMAP_RETRY_WAIT_S = 20.0
+
+
+class SitemapUnavailableError(RuntimeError):
+    """The sitemap URL kept answering with something that is not a sitemap."""
+
+
+def _looks_like_sitemap(content: bytes) -> bool:
+    head = content.lstrip()[:300].lower()
+    return head.startswith(b"<?xml") or head.startswith(b"<urlset") or head.startswith(b"<sitemapindex")
+
+
+async def _fetch_sitemap(client: RateLimitedClient, url: str) -> bytes:
+    for attempt in range(1, SITEMAP_ATTEMPTS + 1):
+        resp = await client.get_raw(url)
+        resp.raise_for_status()
+        if _looks_like_sitemap(resp.content):
+            return resp.content
+        logger.warning("scraper.sitemap_not_xml", attempt=attempt, start=resp.content[:80])
+        if attempt < SITEMAP_ATTEMPTS:
+            await asyncio.sleep(SITEMAP_RETRY_WAIT_S * attempt)
+    raise SitemapUnavailableError(f"{url} did not return a sitemap after {SITEMAP_ATTEMPTS} attempts")
+
+
 def category_id_for(path: str) -> int:
     """Stable positive id for a category path (the new store exposes no numeric category id)."""
     return zlib.crc32(path.strip("/").encode()) & 0x7FFFFFFF
@@ -40,12 +68,11 @@ def category_path(url: str) -> str | None:
 
 async def fetch_categories(client: RateLimitedClient) -> list[Category]:
     sitemap_url = urljoin(settings.base_url, "/google_sitemap.xml")
-    resp = await client.get_raw(sitemap_url)
-    resp.raise_for_status()
+    content = await _fetch_sitemap(client, sitemap_url)
 
     # Hardened parser: the sitemap is untrusted input (no entities, DTDs or network access).
     parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False, huge_tree=False)
-    root = etree.fromstring(resp.content, parser=parser)
+    root = etree.fromstring(content, parser=parser)
     namespaces = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
 
     urls = root.xpath("//sm:url/sm:loc/text()", namespaces=namespaces)
