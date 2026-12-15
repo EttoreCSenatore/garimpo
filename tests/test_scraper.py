@@ -109,6 +109,45 @@ async def test_category_discovery_from_google_sitemap(monkeypatch):
     assert all(c.id == cats.category_id_for(c.slug) for c in found)
 
 
+class _SitemapSequence:
+    """Fake client that answers the sitemap URL with each body in turn."""
+
+    def __init__(self, *bodies: bytes):
+        self.bodies = list(bodies)
+        self.calls = 0
+
+    async def get_raw(self, url):
+        from types import SimpleNamespace
+
+        self.calls += 1
+        return SimpleNamespace(content=self.bodies.pop(0), raise_for_status=lambda: None)
+
+
+HTML_PAGE = b"<!DOCTYPE html>\n<html><head><link rel=stylesheet href=/a.css></head><body>wait</body></html>"
+
+
+@pytest.mark.asyncio
+async def test_sitemap_html_answer_is_retried(monkeypatch):
+    from app.scraper import categories as cats
+
+    monkeypatch.setattr(cats, "SITEMAP_RETRY_WAIT_S", 0)
+    client = _SitemapSequence(HTML_PAGE, read_fixture("google_sitemap_demo.xml").encode())
+    found = await cats.fetch_categories(client)
+    assert client.calls == 2
+    assert {c.slug for c in found} == {"homens", "homens/chuteiras", "esportes/futebol", "cat-outlet"}
+
+
+@pytest.mark.asyncio
+async def test_sitemap_that_stays_html_raises_a_clear_error(monkeypatch):
+    from app.scraper import categories as cats
+
+    monkeypatch.setattr(cats, "SITEMAP_RETRY_WAIT_S", 0)
+    client = _SitemapSequence(*[HTML_PAGE] * cats.SITEMAP_ATTEMPTS)
+    with pytest.raises(cats.SitemapUnavailableError):
+        await cats.fetch_categories(client)
+    assert client.calls == cats.SITEMAP_ATTEMPTS
+
+
 @pytest.mark.asyncio
 async def test_client_blocks_robots_disallowed_params_and_paths():
     from app.scraper.client import DisallowedRequestError

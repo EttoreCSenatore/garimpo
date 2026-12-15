@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import sys
 
-from app.scraper.categories import fetch_categories
+from app.scraper.categories import SitemapUnavailableError, fetch_categories
 from app.scraper.client import RateLimitedClient
 from app.scraper.listings import extract_product_urls
 from app.scraper.products import parse_product
@@ -22,7 +22,11 @@ async def run() -> list[str]:
     problems: list[str] = []
     client = RateLimitedClient()
     try:
-        categories = await fetch_categories(client)
+        try:
+            categories = await fetch_categories(client)
+        except SitemapUnavailableError as exc:
+            problems.append(str(exc))
+            return problems
         if len(categories) < MIN_CATEGORIES:
             problems.append(f"only {len(categories)} categories found (expected >= {MIN_CATEGORIES})")
             return problems
