@@ -1,9 +1,12 @@
+# PAUSED: `open-pull-requests-limit: 0` turns version updates off. To resume, revert the commit that added this
+# line. Security alerts and security fixes have their own settings and are not affected here.
 # Version updates wait 7 days after a release (a compromised package is usually pulled within
 # days); security updates ignore the cooldown and arrive at once. Locks: deploy/lock.sh.
 version: 2
 updates:
   - package-ecosystem: pip
     directory: /
+    open-pull-requests-limit: 0
     allow:
       - dependency-type: all  # indirect libraries are pinned in the hashed locks too
     schedule:
@@ -16,6 +19,7 @@ updates:
   # pip-tools itself, locked in deploy/pip-tools.txt
   - package-ecosystem: pip
     directory: /deploy
+    open-pull-requests-limit: 0
     allow:
       - dependency-type: all
     schedule:
@@ -27,6 +31,7 @@ updates:
         patterns: ["*"]
   - package-ecosystem: npm
     directory: /frontend
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
     cooldown:
@@ -40,6 +45,7 @@ updates:
         update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /website
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
     cooldown:
@@ -52,6 +58,7 @@ updates:
         update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
     cooldown:
@@ -61,6 +68,7 @@ updates:
         patterns: ["*"]
   - package-ecosystem: docker
     directory: /
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
     cooldown:
