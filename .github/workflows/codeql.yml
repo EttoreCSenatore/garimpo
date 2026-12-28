@@ -4,8 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    - cron: "17 4 * * 1"
+  # Weekly run turned off for now; uncomment to resume.
+  # schedule:
+  #   - cron: "17 4 * * 1"
 
 permissions:
   contents: read
